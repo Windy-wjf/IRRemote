@@ -1,6 +1,8 @@
 name: Build APK
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -14,11 +16,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform 34 and build-tools
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
       - name: 下载 Gradle 8.3
         run: |
           curl -fL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.3-bin.zip
           unzip -q /tmp/gradle.zip -d /tmp
-          echo "/tmp/gradle-8.3/bin" >> "$GITHUB_PATH"
 
       - name: 补齐 launcher 图标
         run: |
@@ -27,9 +36,20 @@ jobs:
           cp app/src/main/res/mipmap-mdpi/ic_launcher.png app/src/main/res/mipmap-mdpi/ic_launcher_round.png
 
       - name: 编译 debug APK
-        run: gradle assembleDebug --stacktrace --no-daemon
+        run: |
+          set -o pipefail
+          /tmp/gradle-8.3/bin/gradle assembleDebug --stacktrace --no-daemon 2>&1 | tee build.log
+
+      - name: 上传编译日志（失败时也上传）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: warn
 
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
