@@ -16,13 +16,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK platform 34 and build-tools
+      - name: 安装 Android SDK 组件
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMGR=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
+          echo "使用 sdkmanager: $SDKMGR"
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "已写入 local.properties: $(cat local.properties)"
 
       - name: 下载 Gradle 8.3
         run: |
@@ -40,7 +42,21 @@ jobs:
           set -o pipefail
           /tmp/gradle-8.3/bin/gradle assembleDebug --stacktrace --no-daemon 2>&1 | tee build.log
 
-      - name: 上传编译日志（失败时也上传）
+      - name: 失败诊断（把错误贴到页面顶部）
+        if: failure()
+        run: |
+          {
+            echo "### 构建失败诊断"
+            echo '```'
+            if [ -f build.log ]; then
+              tail -120 build.log
+            else
+              echo "build.log 未生成，失败发生在编译之前的步骤"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传编译日志
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -48,8 +64,9 @@ jobs:
           path: build.log
           if-no-files-found: warn
 
-      - uses: actions/upload-artifact@v4
+      - name: 上传 APK
         if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
