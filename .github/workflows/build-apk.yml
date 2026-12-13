@@ -14,18 +14,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: 补齐 Gradle wrapper
+      - name: 下载 Gradle 8.3
         run: |
-          if [ ! -f ./gradlew ]; then
-            if command -v gradle >/dev/null 2>&1; then
-              gradle wrapper --gradle-version 8.3
-            else
-              curl -sL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.3-bin.zip
-              unzip -q /tmp/gradle.zip -d /tmp
-              /tmp/gradle-8.3/bin/gradle wrapper --gradle-version 8.3
-            fi
-          fi
-          chmod +x ./gradlew
+          curl -fL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.3-bin.zip
+          unzip -q /tmp/gradle.zip -d /tmp
+          echo "/tmp/gradle-8.3/bin" >> "$GITHUB_PATH"
 
       - name: 补齐 launcher 图标
         run: |
@@ -34,7 +27,7 @@ jobs:
           cp app/src/main/res/mipmap-mdpi/ic_launcher.png app/src/main/res/mipmap-mdpi/ic_launcher_round.png
 
       - name: 编译 debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: gradle assembleDebug --stacktrace --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
